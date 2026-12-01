@@ -26,16 +26,18 @@ tokenizer_config.json
 
 ## Requirements
 
-- macOS with Python 3.11+
+- Python 3.15+ for conversion (the converter and quantization tests run on Python 3.15)
 - A local llama.cpp checkout built with Metal support
 - The local Aion Edge ONNX bundle
+
+ONNX-vs-llama.cpp logit validation currently requires Python 3.14 or earlier because ONNX Runtime does not yet publish a Python 3.15 Windows build. On Python 3.15, pass `--skip-onnx-logits` to run the remaining metadata, tokenizer, template, generation, and speed checks.
 
 Example setup:
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install --upgrade -r requirements.txt
 
 # sibling checkout is used by default; override with LLAMA_CPP_DIR if needed
 git clone https://github.com/ggml-org/llama.cpp ../llama.cpp

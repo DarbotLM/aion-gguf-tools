@@ -15,8 +15,12 @@ from typing import Any
 
 import numpy as np
 import onnx
-import onnxruntime as ort
 from tokenizers import Tokenizer
+
+try:
+    import onnxruntime as ort
+except ModuleNotFoundError:
+    ort = None
 
 
 OFFICIAL_AION_CHAT_TEMPLATE = """{% for message in messages %}<|{{ message['role'] }}|>\n{{ message['content'] }}<|end|>\n{% endfor %}{% if add_generation_prompt %}<|assistant|>\n{% endif %}"""
@@ -248,6 +252,11 @@ def verify_chat_template_engine(llama_cpp_dir: Path) -> None:
 
 
 def onnx_top_logits(model_dir: Path, token_ids: list[int], top_k: int) -> list[tuple[int, float, str]]:
+    if ort is None:
+        raise RuntimeError(
+            "ONNX Runtime is unavailable for this Python version; "
+            "use Python 3.14 or earlier, or rerun with --skip-onnx-logits"
+        )
     tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
     session = ort.InferenceSession(str(model_dir / "model.onnx"), providers=["CPUExecutionProvider"])
     inputs: dict[str, np.ndarray[Any, Any]] = {
@@ -349,6 +358,11 @@ def main() -> None:
     parser.add_argument("--llama-cpp-dir", type=Path, default=default_llama_cpp_dir)
     parser.add_argument("--build-dir", type=Path, default=Path("/tmp"))
     parser.add_argument("--skip-speed", action="store_true")
+    parser.add_argument(
+        "--skip-onnx-logits",
+        action="store_true",
+        help="Skip ONNX-vs-llama.cpp logit comparison when ONNX Runtime is unavailable.",
+    )
     parser.add_argument("--allow-quantized", action="store_true", help="Relax tensor dtype and logit-drift thresholds for llama.cpp-quantized GGUFs.")
     parser.add_argument("--bench-prompt-tokens", type=int, default=128)
     parser.add_argument("--bench-gen-tokens", type=int, default=64)
@@ -372,16 +386,19 @@ def main() -> None:
     print("checking llama.cpp chat-template renderer")
     verify_chat_template_engine(args.llama_cpp_dir)
 
-    print("checking ONNX vs llama.cpp logits")
-    verify_logits(
-        args.model_dir,
-        args.gguf,
-        args.llama_cpp_dir,
-        args.build_dir,
-        token_ids,
-        max_top_logit_drift=2.0 if args.allow_quantized else 0.5,
-        min_top10_overlap=5 if args.allow_quantized else 7,
-    )
+    if args.skip_onnx_logits:
+        print("skipping ONNX vs llama.cpp logits")
+    else:
+        print("checking ONNX vs llama.cpp logits")
+        verify_logits(
+            args.model_dir,
+            args.gguf,
+            args.llama_cpp_dir,
+            args.build_dir,
+            token_ids,
+            max_top_logit_drift=2.0 if args.allow_quantized else 0.5,
+            min_top10_overlap=5 if args.allow_quantized else 7,
+        )
 
     print("checking deterministic generation smoke")
     verify_generation(args.llama_cpp_dir, args.gguf)

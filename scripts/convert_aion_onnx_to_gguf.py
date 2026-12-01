@@ -34,8 +34,11 @@ def add_gguf_to_path() -> None:
     raise SystemExit(f"could not find llama.cpp gguf-py; set LLAMA_CPP_DIR or GGUF_PY_PATH\nsearched:\n{searched}")
 
 
-add_gguf_to_path()
-import gguf  # noqa: E402
+def load_gguf() -> Any:
+    add_gguf_to_path()
+    import gguf  # noqa: PLC0415
+
+    return gguf
 
 
 LOGGER = logging.getLogger("aion-onnx-to-gguf")
@@ -444,6 +447,8 @@ def norm_tensor(bundle: AionOnnxBundle, name: str) -> np.ndarray[Any, Any]:
 
 
 def convert(args: argparse.Namespace) -> None:
+    global gguf
+    gguf = load_gguf()
     bundle = AionOnnxBundle(args.model_dir)
     config = bundle.decoder_config
     layer_count = int(config["num_hidden_layers"])
